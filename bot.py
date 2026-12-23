@@ -6,12 +6,14 @@ Flow: Welcome -> Category menu -> Service menu -> Address -> Date -> Slot -> Con
 """
 
 import os
+import re
 import sys
 import json
 import requests
 from datetime import datetime, date, timedelta, timezone
 from urllib.parse import quote
-from flask import Flask, request
+from flask import Flask, jsonify, request
+from bson import ObjectId
 from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
@@ -163,6 +165,7 @@ orders_col = _db["whatsapporders"]
 counters_col = _db["counters"]
 processed_col = _db["processed_messages"]   # WhatsApp message ids we've already handled (dedup)
 worker_apps_col = _db["worker_applications"] # people who want to work with us (admin follows up)
+reviews_col = _db["reviews"]                 # reviews sent from the website form (admin approves which to show)
 
 # fields we persist on a session (mirrors the old SQLite columns)
 SESSION_FIELDS = ("state", "category", "service", "address", "date", "slot", "payment")
@@ -506,6 +509,86 @@ def finish_worker_signup(phone, skills_text):
         "Call karke verify karein aur onboard karein.")
     reset_session(phone)
 
+# ---------------- CUSTOMER REVIEWS (website "Share your review" form) ----------------
+# The form sends: Hi SevaSaathi, here is my review: / ⭐⭐⭐⭐⭐ (5/5) / "text" / — Name, Area
+REVIEW_MARKER = "here is my review"
+
+def save_review(phone, text):
+    body = text[text.lower().index(REVIEW_MARKER) + len(REVIEW_MARKER):].lstrip(" :\n").strip()[:800]
+    found = re.search(r"\(([1-5])/5\)", body)
+    rating = int(found.group(1)) if found else None
+    review = {
+        "phone": phone,
+        "rating": rating,
+        "text": body,
+        "status": "new",
+        "source": "website",
+        "createdAt": datetime.utcnow(),
+    }
+    review["_id"] = reviews_col.insert_one(review).inserted_id
+    if rating and rating <= 3:
+        send_text(phone,
+            "Aapke review ke liye dhanyavaad 🙏 Humein khed hai ki service aapki ummeed "
+            "jaisi nahi rahi. Apni problem batane ke liye humein call karein: +91 70566 66216")
+    else:
+        send_text(phone, "Aapke review ke liye bahut dhanyavaad! 🙏⭐ Humein khushi hui.")
+    for num in ADMIN_NUMBERS:
+        send_review_card(num, review)
+
+def send_review_card(to, review):
+    """A review with Approve / Reject buttons — only ever sent to admins."""
+    # the order count tells the admin whether this really is one of our customers
+    orders = orders_col.count_documents({"phone": review["phone"]})
+    send_buttons(to,
+        f"⭐ NEW REVIEW\nCustomer: {review['phone']} (is number se bot orders: {orders})\n\n"
+        f"{review['text']}",
+        [{"id": f"rev_ok_{review['_id']}", "title": "✅ Website pe dikhao"},
+         {"id": f"rev_no_{review['_id']}", "title": "❌ Mat dikhao"}])
+
+def is_admin(phone):
+    digits = re.sub(r"\D", "", str(phone))
+    return digits in [re.sub(r"\D", "", n) for n in ADMIN_NUMBERS]
+
+def handle_review_button(phone, button_id):
+    """rev_ok_<id> shows the review on the website, rev_no_<id> hides it. Both
+    buttons keep working later, so an approved review can be taken down again."""
+    if not is_admin(phone):
+        return
+    approve = button_id.startswith("rev_ok_")
+    review_id = button_id[len("rev_ok_"):]
+    found = ObjectId.is_valid(review_id) and reviews_col.find_one_and_update(
+        {"_id": ObjectId(review_id)},
+        {"$set": {"status": "approved" if approve else "rejected",
+                  "reviewedAt": datetime.utcnow()}})
+    if not found:
+        send_text(phone, "Ye review nahi mila 🙏")
+    elif approve:
+        send_text(phone,
+            "✅ Approve ho gaya! Review 1-2 minute mein website pe dikhega:\n"
+            "https://sevasaathi.co.in/#testimonials\n\n"
+            "Hatana ho to usi review ka 'Mat dikhao' button dabayein.")
+    else:
+        send_text(phone, "Theek hai, ye review website pe nahi dikhega 👍")
+
+def show_pending_reviews(phone):
+    """Admin types 'reviews'. WhatsApp drops our alerts when the admin hasn't
+    messaged the bot in the last 24 hours, so this is how to catch up on them."""
+    pending = list(reviews_col.find({"status": "new"}).sort("createdAt", 1).limit(5))
+    if not pending:
+        send_text(phone, "Abhi koi naya review baaki nahi hai 👍")
+    for review in pending:
+        send_review_card(phone, review)
+
+def public_review(review):
+    """What the website may show: rating, words, name and area — NEVER the phone."""
+    body = re.sub(r"^.*?\([1-5]/5\)\s*", "", review["text"], flags=re.S)   # drop the stars line
+    text, dash, by = body.rpartition("\n— ")
+    if not dash:                     # the customer edited the message before sending it
+        text, by = body, ""
+    name, _, area = by.partition(",")
+    return {"rating": review.get("rating"), "text": text.strip().strip('"').strip(),
+            "name": name.strip()[:40] or "SevaSaathi customer", "area": area.strip()[:40]}
+
 FALLBACK = ("Samajh nahi paya 🙏\n'menu' likhein services dekhne ke liye, "
             "ya apna sawal likhein — hum jaldi reply karenge.")
 
@@ -514,6 +597,19 @@ def handle_message(phone, text, interactive_id):
     session = get_session(phone)
     state = session.get("state", "start")
     text_lower = (text or "").strip().lower()
+
+    # A review from the website form. Checked before everything else, because its
+    # words ("good job", "bathroom cleaning was great") look like a job request or a
+    # booking. It doesn't touch the session, so a booking in progress carries on.
+    if REVIEW_MARKER in text_lower:
+        save_review(phone, text)
+        return
+    if interactive_id and interactive_id.startswith("rev_"):   # admin's Approve / Reject
+        handle_review_button(phone, interactive_id)
+        return
+    if text_lower in ("review", "reviews") and is_admin(phone):
+        show_pending_reviews(phone)
+        return
 
     # global commands
     if text_lower in ("menu", "hi", "hello", "namaste", "start", "hii"):
@@ -664,6 +760,18 @@ def webhook():
 @app.route("/", methods=["GET"])
 def home():
     return f"{BUSINESS_NAME} bot is running ✅", 200
+
+@app.route("/reviews", methods=["GET"])
+def approved_reviews():
+    """The website's reviews section reads this (latest 6 approved reviews)."""
+    try:
+        found = reviews_col.find({"status": "approved"}).sort("reviewedAt", -1).limit(6)
+        reviews = [public_review(r) for r in found]
+    except Exception as e:
+        print("REVIEWS ERROR:", e)
+        return jsonify(reviews=[]), 503
+    return jsonify(reviews=reviews), 200, {"Access-Control-Allow-Origin": "*",
+                                           "Cache-Control": "public, max-age=60"}
 
 # Create indexes at import time too, so the bot works under gunicorn/production
 # servers that never execute the __main__ block. Wrapped so a wrong/missing
