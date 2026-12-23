@@ -57,32 +57,32 @@ CATALOG = {
     "cat_cleaning": {
         "title": "Cleaning services",
         "services": {
-            "svc_mopping":   {"name": "Floor Sweeping & Mopping", "price": 149, "mrp": 199},
-            "svc_bathroom":  {"name": "Bathroom Deep Clean",      "price": 149, "mrp": 299},
-            "svc_kitchen":   {"name": "Kitchen Cleaning",         "price": 149, "mrp": 349},
+            "svc_mopping":   {"name": "Floor Sweeping & Mopping", "price": 125, "mrp": 199},
+            "svc_bathroom":  {"name": "Bathroom Deep Clean",      "price": 125, "mrp": 299},
+            "svc_kitchen":   {"name": "Kitchen Cleaning",         "price": 125, "mrp": 349},
             "svc_deepclean": {"name": "Full House Deep Clean",    "price": 499, "mrp": 999},
-            "svc_sofa":      {"name": "Carpet & Sofa Cleaning",   "price": 149, "mrp": 499},
+            "svc_sofa":      {"name": "Carpet & Sofa Cleaning",   "price": 125, "mrp": 499},
         },
     },
     "cat_laundry": {
         "title": "Laundry & wardrobe",
         "services": {
-            "svc_laundry":   {"name": "Laundry & Ironing",      "price": 149, "mrp": 249},
-            "svc_wardrobe":  {"name": "Wardrobe Cleaning",      "price": 149, "mrp": 299},
+            "svc_laundry":   {"name": "Laundry & Ironing",      "price": 125, "mrp": 249},
+            "svc_wardrobe":  {"name": "Wardrobe Cleaning",      "price": 125, "mrp": 299},
         },
     },
     "cat_kitchen": {
         "title": "Kitchen & utensils",
         "services": {
-            "svc_utensils":  {"name": "Utensil Washing",        "price": 149, "mrp": 249},
-            "svc_kprep":     {"name": "Kitchen Prep",           "price": 149, "mrp": 299},
-            "svc_cabinet":   {"name": "Kitchen Cabinet Clean",  "price": 149, "mrp": 299},
+            "svc_utensils":  {"name": "Utensil Washing",        "price": 125, "mrp": 249},
+            "svc_kprep":     {"name": "Kitchen Prep",           "price": 125, "mrp": 299},
+            "svc_cabinet":   {"name": "Kitchen Cabinet Clean",  "price": 125, "mrp": 299},
         },
     },
     "cat_packing": {
         "title": "Packing & shifting",
         "services": {
-            "svc_packing":   {"name": "Packing / Unpacking",    "price": 149, "mrp": 299},
+            "svc_packing":   {"name": "Packing / Unpacking",    "price": 125, "mrp": 299},
         },
     },
     "cat_party": {
@@ -95,12 +95,12 @@ CATALOG = {
     "cat_extras": {
         "title": "Extras",
         "services": {
-            "svc_window":    {"name": "Window Cleaning",        "price": 149, "mrp": 199},
+            "svc_window":    {"name": "Window Cleaning",        "price": 125, "mrp": 199},
             "svc_fan":       {"name": "Fan Cleaning",           "price": 99, "mrp": 249},
-            "svc_dusting":   {"name": "Dusting & Wiping",       "price": 149, "mrp": 299},
-            "svc_balcony":   {"name": "Balcony Cleaning",       "price": 149, "mrp": 299},
-            "svc_fridge":    {"name": "Fridge Cleaning",        "price": 149, "mrp": 299},
-            "svc_car":       {"name": "Car Surface Cleaning",   "price": 149, "mrp": 299},
+            "svc_dusting":   {"name": "Dusting & Wiping",       "price": 125, "mrp": 299},
+            "svc_balcony":   {"name": "Balcony Cleaning",       "price": 125, "mrp": 299},
+            "svc_fridge":    {"name": "Fridge Cleaning",        "price": 125, "mrp": 299},
+            "svc_car":       {"name": "Car Surface Cleaning",   "price": 125, "mrp": 299},
         },
     },
 }
